@@ -66,7 +66,7 @@ Windows で Shift キーを5回続けて押すと「固定キー機能」の確�
 1. GitHub のリポジトリーで **Settings → Pages** を開きます
 2. 「Build and deployment」の Source を **Deploy from a branch** にします
 3. Branch で `main` と `/ (root)` を選び、**Save** を押します
-4. 1〜2分ほどで `https://<ユーザー名>.github.io/tetris/` から遊べるようになります
+4. 1〜2分ほどで `https://<ユーザー名>.github.io/block-duel/` から遊べるようになります
 
 ## しくみ
 
