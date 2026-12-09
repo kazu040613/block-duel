@@ -107,3 +107,9 @@ npm run test:e2e
 | `js/vendor/peerjs.min.js` | PeerJS 1.5.4（MIT ライセンス、`peerjs.LICENSE`） |
 | `tests/` | テスト |
 | `js/main.js` | 画面の切り替え・キー入力・対戦の進行 |
+
+## 更新するとき
+
+ブラウザが古いファイルを使い続けないよう、ファイルの読み込みにバージョン番号（`?v=4` など）を付けています。
+JavaScript や CSS を変えたときは、`index.html`・`js/main.js`・`js/render.js` の `?v=` の数字と、`js/main.js` の `VERSION` をそろえて1つ増やしてください。
+タイトルの横に表示される `v4` などの番号で、どの版が動いているか確かめられます。

@@ -1,7 +1,9 @@
-import { Game, COLS, VISIBLE_ROWS, SHOWN_HIDDEN_ROWS } from './game.js';
-import { setupCanvas, drawBoard, drawPreview } from './render.js';
-import { Net, describeError, normalizeCode } from './net.js';
+import { Game, COLS, VISIBLE_ROWS, SHOWN_HIDDEN_ROWS } from './game.js?v=4';
+import { setupCanvas, drawBoard, drawPreview } from './render.js?v=4';
+import { Net, describeError, normalizeCode } from './net.js?v=4';
 
+// 更新したときは、ここと index.html・各 import の ?v= の数字をそろえて1つ増やす
+const VERSION = 4;
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 const LOCAL = params.has('local');
@@ -284,6 +286,7 @@ function maybeStart() {
 // ---- 試合 ----
 function startCountdown(seed) {
   phase = 'countdown';
+  document.activeElement?.blur?.(); // 入力欄にカーソルが残っていてもキー操作が効くように
   myReady = false;
   oppReady = false;
   oppState = null;
@@ -369,6 +372,12 @@ const KEYMAP = {
   ShiftLeft: 'hold',
   ShiftRight: 'hold',
 };
+// e.code が取れない環境向けに、文字 (e.key) でも判定する
+const KEYMAP_BY_CHAR = { ' ': 'hard', a: 'left', d: 'right', s: 'soft', j: 'ccw', l: 'cw', shift: 'hold' };
+
+function keyAction(e) {
+  return KEYMAP[e.code] || KEYMAP_BY_CHAR[String(e.key || '').toLowerCase()];
+}
 
 const input = {
   held: new Set(),
@@ -410,7 +419,7 @@ const input = {
 };
 
 window.addEventListener('keydown', (e) => {
-  const action = KEYMAP[e.code];
+  const action = keyAction(e);
   if (!action) return;
   if (phase !== 'playing' && phase !== 'countdown') return;
   e.preventDefault();
@@ -441,7 +450,7 @@ window.addEventListener('keydown', (e) => {
 });
 
 window.addEventListener('keyup', (e) => {
-  const action = KEYMAP[e.code];
+  const action = keyAction(e);
   if (!action) return;
   input.held.delete(action);
   if (action === 'left' && input.dir === -1) input.setDir(input.held.has('right') ? 1 : 0);
@@ -559,6 +568,7 @@ function frame(now) {
 if (LOCAL || params.has('peerhost')) window.__debug = { get game() { return game; } }; // 動作確認用 (?local のときだけ)
 
 const roomParam = normalizeCode(params.get('room'));
+$('version').textContent = `v${VERSION}`;
 showScreen('menu');
 freshNet();
 requestAnimationFrame(frame);

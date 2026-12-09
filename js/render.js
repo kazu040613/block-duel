@@ -1,4 +1,4 @@
-import { COLORS, CELLS, COLS, SHOWN_HIDDEN_ROWS } from './game.js';
+import { COLORS, CELLS, COLS, SHOWN_HIDDEN_ROWS } from './game.js?v=4';
 
 /** 高解像度ディスプレイでもくっきり描くための準備 */
 export function setupCanvas(canvas, width, height) {
