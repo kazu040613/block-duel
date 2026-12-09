@@ -360,16 +360,12 @@ function showAction({ lines, tspin, b2b, combo, perfect, attack }) {
 
 // ---- キー入力 ----
 const KEYMAP = {
-  ArrowLeft: 'left',
-  ArrowRight: 'right',
-  ArrowDown: 'soft',
   Space: 'hard',
-  ArrowUp: 'cw',
-  KeyX: 'cw',
-  KeyZ: 'ccw',
-  ControlLeft: 'ccw',
-  ControlRight: 'ccw',
-  KeyC: 'hold',
+  KeyA: 'left',
+  KeyD: 'right',
+  KeyS: 'soft',
+  KeyJ: 'ccw',
+  KeyL: 'cw',
   ShiftLeft: 'hold',
   ShiftRight: 'hold',
 };

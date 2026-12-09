@@ -236,9 +236,33 @@ function assert(c, msg) {
     const p = await open('P');
     await p.click('#btn-solo');
     await p.waitForFunction(() => document.getElementById('countdown').textContent === 'GO!', null, { timeout: 5000 });
-    const x0 = await game(p, () => window.__debug?.game?.piece?.x ?? null);
-    await p.keyboard.press('ArrowLeft');
-    await p.keyboard.press('KeyC');
+    const piece = () => game(p, () => ({ ...window.__debug.game.piece, hold: window.__debug.game.hold }));
+    const k0 = await piece();
+    await p.keyboard.press('KeyA');
+    assert((await piece()).x === k0.x - 1, 'A で左に動かない');
+    await p.keyboard.press('KeyD');
+    await p.keyboard.press('KeyD');
+    assert((await piece()).x === k0.x + 1, 'D で右に動かない');
+    if (k0.type !== 'O') {
+      await p.keyboard.press('KeyL');
+      assert((await piece()).rot === 1, 'L で右回転しない');
+      await p.keyboard.press('KeyJ');
+      await p.keyboard.press('KeyJ');
+      assert((await piece()).rot === 3, 'J で左回転しない');
+    }
+    await p.keyboard.down('KeyS');
+    const y0 = (await piece()).y;
+    await p.waitForTimeout(250);
+    await p.keyboard.up('KeyS');
+    assert((await piece()).y >= y0 + 3, 'S でソフトドロップしない');
+    for (const old of ['ArrowLeft', 'ArrowUp', 'KeyZ', 'KeyX', 'KeyC']) {
+      const before = await piece();
+      await p.keyboard.press(old);
+      const after = await piece();
+      assert(after.x === before.x && after.rot === before.rot && after.hold === before.hold, `前のキー ${old} がまだ効いている`);
+    }
+    await p.keyboard.press('Shift');
+    assert((await piece()).hold === k0.type, 'Shift でホールドしない');
     for (let i = 0; i < 80; i++) {
       await p.keyboard.press('Space');
       if (await p.isVisible('#overlay')) break;
@@ -247,7 +271,7 @@ function assert(c, msg) {
     await p.click('#btn-ready');
     await p.waitForSelector('#countdown:not(.hidden)');
     await p.context().close();
-    return x0 === null ? '(__debug なし)' : '';
+    return 'Space / A / D / S / J / L / Shift を確認';
   });
 
   const real = errors.filter((e) => !/Failed to load resource/.test(e));
