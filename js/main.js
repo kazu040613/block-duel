@@ -1,6 +1,6 @@
-import { Game, COLS, VISIBLE_ROWS, SHOWN_HIDDEN_ROWS } from './game.js?v=7';
-import { setupCanvas, drawBoard, drawPreview } from './render.js?v=7';
-import { Net, describeError, normalizeCode } from './net.js?v=7';
+import { Game, COLS, VISIBLE_ROWS, SHOWN_HIDDEN_ROWS } from './game.js?v=8';
+import { setupCanvas, drawBoard, drawPreview } from './render.js?v=8';
+import { Net, describeError, normalizeCode } from './net.js?v=8';
 import {
   ALL_ACTIONS,
   SLOTS,
@@ -12,10 +12,10 @@ import {
   clearKey,
   gameCodeMap,
   keyLabel,
-} from './keys.js?v=7';
+} from './keys.js?v=8';
 
 // 更新したときは、ここと index.html・各 import の ?v= の数字をそろえて1つ増やす
-const VERSION = 7;
+const VERSION = 8;
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 const LOCAL = params.has('local');

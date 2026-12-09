@@ -178,6 +178,40 @@ test('ロック遅延: 0.5秒で固定、移動でリセットは最大15回ま�
   assert.equal(g.pieces, 1);
 });
 
+test('ソフトドロップ: 押した瞬間は1段だけ落ち、一気に落ちない', () => {
+  const g = new Game(9);
+  clearBoard(g);
+  g.piece = { type: 'T', rot: 0, x: 3, y: 20 };
+  g.update(900); // 通常の落下 (1段/1秒) の待ち時間がたまった状態
+  assert.equal(g.piece.y, 20);
+  g.softDrop = true;
+  g.update(16);
+  assert.equal(g.piece.y, 21, '押した瞬間に1段より多く落ちた');
+  // 押し続けると 1段/50ms で落ちる
+  for (let i = 0; i < 6; i++) g.update(16.7);
+  assert.ok(g.piece.y >= 22 && g.piece.y <= 23, `y=${g.piece.y}`);
+  // 離したら通常の速さに戻る
+  g.softDrop = false;
+  const y = g.piece.y;
+  g.update(16);
+  assert.equal(g.piece.y, y);
+  assert.equal(g.pieces, 0, '固定されてしまった');
+});
+
+test('ソフトドロップを短く何度押しても、押した回数ぶんしか落ちない', () => {
+  const g = new Game(10);
+  clearBoard(g);
+  g.piece = { type: 'T', rot: 0, x: 3, y: 20 };
+  for (let i = 0; i < 5; i++) {
+    g.update(800);
+    g.softDrop = true;
+    g.update(16);
+    g.softDrop = false;
+    g.update(16);
+  }
+  assert.ok(g.piece.y <= 20 + 5 + 4, `y=${g.piece.y}`); // 押した回数 + 通常落下ぶん
+});
+
 test('ホールド: 1回置くまでに1回だけ', () => {
   const g = new Game(6);
   const first = g.piece.type;

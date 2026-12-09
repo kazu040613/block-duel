@@ -256,6 +256,13 @@ function assert(c, msg) {
       await p.keyboard.press('KeyA');
       assert((await piece()).rot === 3, 'A で左回転しない');
     }
+    // ソフトドロップを一瞬だけ押しても、一気に落ちない (以前はワープしていた)
+    await game(p, () => { window.__debug.game.gravityAcc = 0; });
+    await p.waitForTimeout(800);
+    const yt = (await piece()).y;
+    await p.keyboard.press('KeyI');
+    const dy = (await piece()).y - yt;
+    assert(dy <= 2, `ソフトドロップを一瞬押しただけで ${dy} 段落ちた`);
     await p.keyboard.down('KeyI');
     const y0 = (await piece()).y;
     await p.waitForTimeout(250);

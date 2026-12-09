@@ -141,6 +141,7 @@ export class Game {
     this.attackSent = 0;
     this.pieces = 0;
     this.softDrop = false;
+    this.wasSoftDrop = false;
     this.over = false;
     this.piece = null;
     this.gravityAcc = 0;
@@ -303,7 +304,15 @@ export class Game {
     const p = this.piece;
     const base = this.gravityInterval();
     const interval = this.softDrop ? base / 20 : base;
-    this.gravityAcc += dt;
+    if (this.softDrop && !this.wasSoftDrop) {
+      // 押した瞬間は1段だけ落とす。通常の落下でたまっていた時間は持ち越さない (一気に落ちるのを防ぐ)
+      this.gravityAcc = interval;
+    } else {
+      this.gravityAcc += dt;
+    }
+    this.wasSoftDrop = this.softDrop;
+    // 1フレームで落ちるのは、経過時間に見合った段数まで (止まっていた分をまとめて落とさない)
+    this.gravityAcc = Math.min(this.gravityAcc, Math.max(interval, dt));
     while (this.gravityAcc >= interval) {
       this.gravityAcc -= interval;
       if (!this.collides(p, 0, 1)) {
