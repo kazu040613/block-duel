@@ -1,9 +1,21 @@
-import { Game, COLS, VISIBLE_ROWS, SHOWN_HIDDEN_ROWS } from './game.js?v=6';
-import { setupCanvas, drawBoard, drawPreview } from './render.js?v=6';
-import { Net, describeError, normalizeCode } from './net.js?v=6';
+import { Game, COLS, VISIBLE_ROWS, SHOWN_HIDDEN_ROWS } from './game.js?v=7';
+import { setupCanvas, drawBoard, drawPreview } from './render.js?v=7';
+import { Net, describeError, normalizeCode } from './net.js?v=7';
+import {
+  ALL_ACTIONS,
+  SLOTS,
+  RESERVED,
+  loadKeys,
+  saveKeys,
+  defaultKeys,
+  assignKey,
+  clearKey,
+  gameCodeMap,
+  keyLabel,
+} from './keys.js?v=7';
 
 // 更新したときは、ここと index.html・各 import の ?v= の数字をそろえて1つ増やす
-const VERSION = 6;
+const VERSION = 7;
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 const LOCAL = params.has('local');
@@ -362,22 +374,150 @@ function showAction({ lines, tspin, b2b, combo, perfect, attack }) {
 }
 
 // ---- キー入力 ----
-const KEYMAP = {
-  ShiftLeft: 'hard',
-  ShiftRight: 'hard',
-  KeyJ: 'left',
-  KeyL: 'right',
-  KeyI: 'soft',
-  KeyA: 'ccw',
-  KeyD: 'cw',
-  KeyW: 'hold',
-};
-// e.code が取れない環境向けに、文字 (e.key) でも判定する
-const KEYMAP_BY_CHAR = { shift: 'hard', j: 'left', l: 'right', i: 'soft', a: 'ccw', d: 'cw', w: 'hold' };
+let keys = loadKeys();
+let codeMap = gameCodeMap(keys);
 
 function keyAction(e) {
-  return KEYMAP[e.code] || KEYMAP_BY_CHAR[String(e.key || '').toLowerCase()];
+  return codeMap[e.code];
 }
+
+function isReadyKey(e) {
+  return keys.ready.includes(e.code);
+}
+
+/** メニューの操作説明を、今の設定で書き直す */
+function renderHelpKeys() {
+  const table = $('help-keys');
+  table.innerHTML = '';
+  for (const a of ALL_ACTIONS) {
+    const tr = document.createElement('tr');
+    const k = document.createElement('td');
+    for (const [i, c] of keys[a.id].entries()) {
+      if (i) k.append(' / ');
+      const kbd = document.createElement('kbd');
+      kbd.textContent = keyLabel(c);
+      k.append(kbd);
+    }
+    if (!keys[a.id].length) k.textContent = '（なし）';
+    const l = document.createElement('td');
+    l.textContent = a.label;
+    tr.append(k, l);
+    table.append(tr);
+  }
+}
+
+// ---- 操作設定画面 ----
+let waitingSlot = null; // { action, slot }
+
+function openKeys() {
+  waitingSlot = null;
+  $('keys-msg').textContent = '';
+  renderKeysTable();
+  $('keys-modal').classList.remove('hidden');
+  input.reset();
+}
+
+function closeKeys() {
+  waitingSlot = null;
+  $('keys-modal').classList.add('hidden');
+  renderHelpKeys();
+}
+
+function keysOpen() {
+  return !$('keys-modal').classList.contains('hidden');
+}
+
+function renderKeysTable() {
+  const table = $('keys-table');
+  table.innerHTML = '';
+  for (const a of ALL_ACTIONS) {
+    const tr = document.createElement('tr');
+    if (a.id === 'ready') tr.className = 'sep';
+    const label = document.createElement('td');
+    label.textContent = a.label;
+    tr.append(label);
+    for (let slot = 0; slot < SLOTS; slot++) {
+      const td = document.createElement('td');
+      const btn = document.createElement('button');
+      btn.className = 'key-slot';
+      btn.dataset.action = a.id;
+      btn.dataset.slot = String(slot);
+      const code = keys[a.id][slot];
+      const waiting = waitingSlot && waitingSlot.action === a.id && waitingSlot.slot === slot;
+      if (waiting) {
+        btn.textContent = 'キーを押す…';
+        btn.classList.add('waiting');
+      } else if (code) {
+        btn.textContent = keyLabel(code);
+      } else {
+        btn.textContent = slot === 0 ? '（なし）' : '＋ 追加';
+        btn.classList.add('empty');
+      }
+      btn.addEventListener('click', () => {
+        waitingSlot = { action: a.id, slot: Math.min(slot, keys[a.id].length) };
+        $('keys-msg').textContent = '';
+        renderKeysTable();
+      });
+      td.append(btn);
+      tr.append(td);
+    }
+    table.append(tr);
+  }
+}
+
+function applyKeys() {
+  codeMap = gameCodeMap(keys);
+  saveKeys(keys);
+  renderKeysTable();
+}
+
+// 設定画面が開いている間は、キー入力をすべてここで受け取る (ゲームには渡さない)
+window.addEventListener(
+  'keydown',
+  (e) => {
+    if (!keysOpen()) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (e.repeat) return;
+    if (!waitingSlot) {
+      if (e.code === 'Escape') closeKeys();
+      return;
+    }
+    const { action, slot } = waitingSlot;
+    waitingSlot = null;
+    const msg = $('keys-msg');
+    if (e.code === 'Escape') {
+      msg.textContent = '';
+    } else if (e.code === 'Backspace' || e.code === 'Delete') {
+      clearKey(keys, action, slot);
+      msg.textContent = '';
+    } else if (!e.code || RESERVED.has(e.code)) {
+      msg.textContent = 'そのキーは使えません。';
+    } else {
+      const removed = assignKey(keys, action, slot, e.code);
+      const label = (id) => ALL_ACTIONS.find((a) => a.id === id).label;
+      msg.textContent = removed && removed !== action ? `${keyLabel(e.code)} は「${label(removed)}」から外しました。` : '';
+    }
+    applyKeys();
+  },
+  true,
+);
+window.addEventListener('keyup', (e) => {
+  if (keysOpen()) e.stopImmediatePropagation();
+}, true);
+
+$('btn-keys').addEventListener('click', openKeys);
+$('btn-keys2').addEventListener('click', openKeys);
+$('btn-keys-close').addEventListener('click', closeKeys);
+$('btn-keys-reset').addEventListener('click', () => {
+  keys = defaultKeys();
+  waitingSlot = null;
+  $('keys-msg').textContent = '初期設定に戻しました。';
+  applyKeys();
+});
+$('keys-modal').addEventListener('click', (e) => {
+  if (e.target === $('keys-modal')) closeKeys();
+});
 
 const input = {
   held: new Set(),
@@ -419,8 +559,8 @@ const input = {
 };
 
 window.addEventListener('keydown', (e) => {
-  // スペースキーで「準備OK」「もう一度」を押す
-  if (e.code === 'Space' || e.key === ' ') {
+  // 設定したキー (初期設定は Space) で「準備OK」「もう一度」を押す
+  if (isReadyKey(e)) {
     const btn = $('btn-ready');
     if (!$('overlay').classList.contains('hidden') && !btn.classList.contains('hidden')) {
       e.preventDefault();
@@ -430,8 +570,8 @@ window.addEventListener('keydown', (e) => {
       }
       return;
     }
-    if (phase === 'playing' || phase === 'countdown') e.preventDefault(); // 画面がスクロールしないように
   }
+  if ((phase === 'playing' || phase === 'countdown') && e.code === 'Space') e.preventDefault(); // 画面がスクロールしないように
   const action = keyAction(e);
   if (!action) return;
   if (phase !== 'playing' && phase !== 'countdown') return;
@@ -582,6 +722,7 @@ if (LOCAL || params.has('peerhost')) window.__debug = { get game() { return game
 
 const roomParam = normalizeCode(params.get('room'));
 $('version').textContent = `v${VERSION}`;
+renderHelpKeys();
 showScreen('menu');
 freshNet();
 requestAnimationFrame(frame);

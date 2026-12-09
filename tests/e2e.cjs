@@ -283,6 +283,59 @@ function assert(c, msg) {
     return 'J / L / Shift / I / A / D / W / Space(もう一度) を確認';
   });
 
+  // ---- 操作設定 ----
+  await check('操作設定: キーを変えると反映され、再読み込みしても残る / 初期設定に戻せる', async () => {
+    const p = await open('K');
+    await p.click('#btn-keys');
+    await p.waitForSelector('#keys-modal:not(.hidden)');
+    // 左移動を ← に、ホールドに C を追加
+    await p.click('.key-slot[data-action="left"][data-slot="0"]');
+    await p.keyboard.press('ArrowLeft');
+    await p.click('.key-slot[data-action="hold"][data-slot="1"]');
+    await p.keyboard.press('KeyC');
+    // 右回転に A (左回転のキー) を割り当てると、左回転から外れる
+    await p.click('.key-slot[data-action="cw"][data-slot="0"]');
+    await p.keyboard.press('KeyA');
+    const msg = await p.textContent('#keys-msg');
+    assert(msg.includes('左回転'), `重複の案内が出ない: ${msg}`);
+    // 設定画面ではキーがゲームに伝わらない / Esc で閉じる
+    await p.keyboard.press('Escape');
+    await p.waitForSelector('#keys-modal.hidden', { state: 'attached' });
+    const help = await p.textContent('#help-keys');
+    assert(help.includes('←') && help.includes('C'), `操作説明が更新されない: ${help}`);
+
+    await p.reload();
+    const saved = await p.textContent('#help-keys');
+    assert(saved.includes('←'), '再読み込みで設定が消えた');
+
+    await p.click('#btn-solo');
+    await p.waitForFunction(() => document.getElementById('countdown').textContent === 'GO!', null, { timeout: 5000 });
+    const piece = () => game(p, () => ({ ...window.__debug.game.piece, hold: window.__debug.game.hold }));
+    const k0 = await piece();
+    await p.keyboard.press('ArrowLeft');
+    assert((await piece()).x === k0.x - 1, '← で左に動かない');
+    await p.keyboard.press('KeyJ');
+    assert((await piece()).x === k0.x - 1, '前のキー J がまだ効いている');
+    if (k0.type !== 'O') {
+      await p.keyboard.press('KeyA');
+      assert((await piece()).rot === 1, 'A で右回転しない');
+    }
+    await p.keyboard.press('KeyC');
+    assert((await piece()).hold === k0.type, '追加した C でホールドしない');
+
+    // 試合中のオーバーレイからも設定を開ける → 初期設定に戻す
+    for (let i = 0; i < 80; i++) {
+      await p.keyboard.press('Shift');
+      if (await p.isVisible('#overlay')) break;
+    }
+    await p.click('#btn-keys2');
+    await p.click('#btn-keys-reset');
+    await p.click('#btn-keys-close');
+    const reset = await p.textContent('#help-keys');
+    assert(reset.includes('J') && !reset.includes('←'), '初期設定に戻らない');
+    await p.context().close();
+  });
+
   const real = errors.filter((e) => !/Failed to load resource/.test(e));
   await check('ブラウザのエラーが出ていない', async () => {
     assert(real.length === 0, real.join(' | '));

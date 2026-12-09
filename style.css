@@ -510,3 +510,95 @@ body.solo .opp {
     align-items: center;
   }
 }
+
+/* ---- 操作設定 ---- */
+
+.help-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+button.small {
+  padding: 5px 10px;
+  font-size: 13px;
+}
+
+.keys-modal {
+  z-index: 20;
+}
+
+.keys-card {
+  width: 440px;
+}
+
+.keys-card h2 {
+  font-size: 22px;
+}
+
+.keys-help {
+  font-size: 13px;
+  margin-bottom: 12px !important;
+}
+
+#keys-table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: 14px;
+  text-align: left;
+}
+
+#keys-table td {
+  padding: 4px 4px;
+}
+
+#keys-table td:first-child {
+  width: 38%;
+}
+
+#keys-table tr.sep td {
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
+
+.key-slot {
+  width: 100%;
+  min-height: 34px;
+  padding: 6px 8px;
+  font-size: 14px;
+  background: #0b1026;
+}
+
+.key-slot.empty {
+  color: var(--muted);
+  opacity: 0.6;
+}
+
+.key-slot.waiting {
+  border-color: var(--accent);
+  color: var(--accent);
+  animation: blink 1s ease-in-out infinite;
+}
+
+@keyframes blink {
+  50% {
+    opacity: 0.5;
+  }
+}
+
+.keys-buttons {
+  display: flex;
+  gap: 10px;
+  justify-content: space-between;
+  margin-top: 6px;
+}
+
+.keys-buttons button {
+  flex: 1;
+}
+
+.keys-note {
+  font-size: 12px;
+  margin: 12px 0 0 !important;
+}

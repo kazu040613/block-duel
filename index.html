@@ -4,9 +4,9 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>BLOCK DUEL - 2人対戦 落ち物パズル</title>
-    <link rel="stylesheet" href="style.css?v=6" />
+    <link rel="stylesheet" href="style.css?v=7" />
     <script src="js/vendor/peerjs.min.js?v=1.5.4" defer></script>
-    <script type="module" src="js/main.js?v=6"></script>
+    <script type="module" src="js/main.js?v=7"></script>
   </head>
   <body>
     <header id="header">
@@ -28,17 +28,11 @@
           <p id="menu-msg" class="msg error"></p>
         </div>
         <div class="card help">
-          <h2>操作方法</h2>
-          <table>
-            <tr><td><kbd>J</kbd></td><td>左に移動</td></tr>
-            <tr><td><kbd>L</kbd></td><td>右に移動</td></tr>
-            <tr><td><kbd>Shift</kbd></td><td>ハードドロップ</td></tr>
-            <tr><td><kbd>I</kbd></td><td>ソフトドロップ</td></tr>
-            <tr><td><kbd>A</kbd></td><td>左回転</td></tr>
-            <tr><td><kbd>D</kbd></td><td>右回転</td></tr>
-            <tr><td><kbd>W</kbd></td><td>ホールド</td></tr>
-            <tr><td><kbd>Space</kbd></td><td>準備OK / もう一度</td></tr>
-          </table>
+          <div class="help-head">
+            <h2>操作方法</h2>
+            <button id="btn-keys" class="small">操作を変更</button>
+          </div>
+          <table id="help-keys"></table>
           <p class="note">
             ラインを消すと、相手におじゃまブロックが送られます。Tスピン・4ライン消し・連続消し (REN)・連続ボーナス (B2B) で攻撃力アップ！
           </p>
@@ -116,6 +110,7 @@
             <p id="overlay-text"></p>
             <div class="overlay-buttons">
               <button id="btn-ready" class="primary big">準備OK</button>
+              <button id="btn-keys2" class="ghost">操作設定</button>
               <button id="btn-leave" class="ghost">退出</button>
             </div>
             <p id="overlay-status" class="msg"></p>
@@ -124,5 +119,20 @@
         <div id="countdown" class="countdown hidden"></div>
       </section>
     </main>
+
+    <!-- 操作設定 -->
+    <div id="keys-modal" class="overlay keys-modal hidden">
+      <div class="overlay-card keys-card">
+        <h2>操作設定</h2>
+        <p class="keys-help">変えたい欄をクリックして、使いたいキーを押してください。<br />Backspace / Delete で削除、Esc でキャンセル。</p>
+        <table id="keys-table"></table>
+        <p id="keys-msg" class="msg"></p>
+        <div class="keys-buttons">
+          <button id="btn-keys-reset" class="ghost">初期設定に戻す</button>
+          <button id="btn-keys-close" class="primary">閉じる</button>
+        </div>
+        <p class="keys-note">設定はこのブラウザに保存されます。相手の設定には影響しません。</p>
+      </div>
+    </div>
   </body>
 </html>
