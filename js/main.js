@@ -1,9 +1,9 @@
-import { Game, COLS, VISIBLE_ROWS, SHOWN_HIDDEN_ROWS } from './game.js?v=5';
-import { setupCanvas, drawBoard, drawPreview } from './render.js?v=5';
-import { Net, describeError, normalizeCode } from './net.js?v=5';
+import { Game, COLS, VISIBLE_ROWS, SHOWN_HIDDEN_ROWS } from './game.js?v=6';
+import { setupCanvas, drawBoard, drawPreview } from './render.js?v=6';
+import { Net, describeError, normalizeCode } from './net.js?v=6';
 
 // 更新したときは、ここと index.html・各 import の ?v= の数字をそろえて1つ増やす
-const VERSION = 5;
+const VERSION = 6;
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 const LOCAL = params.has('local');
@@ -363,17 +363,17 @@ function showAction({ lines, tspin, b2b, combo, perfect, attack }) {
 
 // ---- キー入力 ----
 const KEYMAP = {
-  KeyW: 'hard',
+  ShiftLeft: 'hard',
+  ShiftRight: 'hard',
   KeyJ: 'left',
   KeyL: 'right',
-  KeyS: 'soft',
+  KeyI: 'soft',
   KeyA: 'ccw',
   KeyD: 'cw',
-  ShiftLeft: 'hold',
-  ShiftRight: 'hold',
+  KeyW: 'hold',
 };
 // e.code が取れない環境向けに、文字 (e.key) でも判定する
-const KEYMAP_BY_CHAR = { w: 'hard', j: 'left', l: 'right', s: 'soft', a: 'ccw', d: 'cw', shift: 'hold' };
+const KEYMAP_BY_CHAR = { shift: 'hard', j: 'left', l: 'right', i: 'soft', a: 'ccw', d: 'cw', w: 'hold' };
 
 function keyAction(e) {
   return KEYMAP[e.code] || KEYMAP_BY_CHAR[String(e.key || '').toLowerCase()];

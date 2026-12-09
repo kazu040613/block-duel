@@ -115,7 +115,7 @@ function assert(c, msg) {
   });
 
   await check('相手の盤面が表示される', async () => {
-    await a.keyboard.press('KeyW');
+    await a.keyboard.press('Shift');
     await b.waitForFunction(() => document.getElementById('opp-stats').textContent.includes('ライン'), null, { timeout: 2000 });
   });
 
@@ -256,31 +256,31 @@ function assert(c, msg) {
       await p.keyboard.press('KeyA');
       assert((await piece()).rot === 3, 'A で左回転しない');
     }
-    await p.keyboard.down('KeyS');
+    await p.keyboard.down('KeyI');
     const y0 = (await piece()).y;
     await p.waitForTimeout(250);
-    await p.keyboard.up('KeyS');
-    assert((await piece()).y >= y0 + 3, 'S でソフトドロップしない');
-    for (const old of ['ArrowLeft', 'ArrowUp', 'KeyZ', 'KeyX', 'KeyC', 'Space']) {
+    await p.keyboard.up('KeyI');
+    assert((await piece()).y >= y0 + 3, 'I でソフトドロップしない');
+    for (const old of ['ArrowLeft', 'ArrowUp', 'KeyZ', 'KeyX', 'KeyC', 'Space', 'KeyS']) {
       const before = await piece();
       await p.keyboard.press(old);
       const after = await piece();
       assert(after.type === before.type && after.x === before.x && after.rot === before.rot && after.hold === before.hold, `前のキー ${old} がまだ効いている`);
     }
-    await p.keyboard.press('Shift');
-    assert((await piece()).hold === k0.type, 'Shift でホールドしない');
-    const placed = await game(p, () => window.__debug.game.pieces);
     await p.keyboard.press('KeyW');
-    assert((await game(p, () => window.__debug.game.pieces)) === placed + 1, 'W でハードドロップしない');
+    assert((await piece()).hold === k0.type, 'W でホールドしない');
+    const placed = await game(p, () => window.__debug.game.pieces);
+    await p.keyboard.press('Shift');
+    assert((await game(p, () => window.__debug.game.pieces)) === placed + 1, 'Shift でハードドロップしない');
     for (let i = 0; i < 80; i++) {
-      await p.keyboard.press('KeyW');
+      await p.keyboard.press('Shift');
       if (await p.isVisible('#overlay')) break;
     }
     await p.waitForFunction(() => document.getElementById('overlay-title').textContent === 'ゲームオーバー');
     await p.keyboard.press('Space');
     await p.waitForSelector('#countdown:not(.hidden)');
     await p.context().close();
-    return 'J / L / W / S / A / D / Shift / Space(もう一度) を確認';
+    return 'J / L / Shift / I / A / D / W / Space(もう一度) を確認';
   });
 
   const real = errors.filter((e) => !/Failed to load resource/.test(e));
