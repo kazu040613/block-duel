@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>BLOCK DUEL - 2人対戦 落ち物パズル</title>
+    <link rel="stylesheet" href="style.css" />
+    <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js" defer></script>
+    <script type="module" src="js/main.js"></script>
+  </head>
+  <body>
+    <header id="header">
+      <h1>BLOCK DUEL</h1>
+      <p class="sub">2人対戦 落ち物パズル</p>
+    </header>
+
+    <main>
+      <!-- メニュー -->
+      <section id="screen-menu" class="screen">
+        <div class="card">
+          <button id="btn-host" class="primary big">部屋を作る</button>
+          <div class="divider"><span>または</span></div>
+          <div class="join">
+            <input id="join-code" maxlength="8" placeholder="部屋コード" autocomplete="off" spellcheck="false" />
+            <button id="btn-join" class="primary">参加する</button>
+          </div>
+          <button id="btn-solo" class="ghost">ひとりで練習</button>
+          <p id="menu-msg" class="msg error"></p>
+        </div>
+        <div class="card help">
+          <h2>操作方法</h2>
+          <table>
+            <tr><td><kbd>←</kbd> <kbd>→</kbd></td><td>左右に移動</td></tr>
+            <tr><td><kbd>↓</kbd></td><td>ソフトドロップ</td></tr>
+            <tr><td><kbd>Space</kbd></td><td>ハードドロップ</td></tr>
+            <tr><td><kbd>↑</kbd> / <kbd>X</kbd></td><td>右回転</td></tr>
+            <tr><td><kbd>Z</kbd> / <kbd>Ctrl</kbd></td><td>左回転</td></tr>
+            <tr><td><kbd>C</kbd> / <kbd>Shift</kbd></td><td>ホールド</td></tr>
+          </table>
+          <p class="note">
+            ラインを消すと、相手におじゃまブロックが送られます。Tスピン・4ライン消し・連続消し (REN)・連続ボーナス (B2B) で攻撃力アップ！
+          </p>
+        </div>
+      </section>
+
+      <!-- 相手待ち -->
+      <section id="screen-wait" class="screen hidden">
+        <div class="card center">
+          <p>部屋コード</p>
+          <div id="room-code" class="code"></div>
+          <p>相手にこのリンク (または部屋コード) を送ってください</p>
+          <div class="share">
+            <input id="share-url" readonly />
+            <button id="btn-copy" class="primary">コピー</button>
+          </div>
+          <p class="msg"><span class="spinner"></span>相手の参加を待っています…</p>
+          <button id="btn-cancel" class="ghost">やめる</button>
+        </div>
+      </section>
+
+      <!-- ゲーム -->
+      <section id="screen-game" class="screen hidden">
+        <div class="arena">
+          <div class="player me">
+            <div class="label">あなた</div>
+            <div class="board-row">
+              <div class="side">
+                <div class="box">
+                  <div class="box-title">HOLD</div>
+                  <canvas id="hold-canvas"></canvas>
+                </div>
+                <div class="stats" id="my-stats"></div>
+              </div>
+              <div class="meter"><div id="my-meter"></div></div>
+              <div class="board-wrap">
+                <canvas id="my-board"></canvas>
+                <div id="my-action" class="action"></div>
+              </div>
+              <div class="side">
+                <div class="box">
+                  <div class="box-title">NEXT</div>
+                  <canvas id="next-canvas"></canvas>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="player opp" id="opp-panel">
+            <div class="label">相手</div>
+            <div class="board-row">
+              <div class="meter small"><div id="opp-meter"></div></div>
+              <div class="board-wrap">
+                <canvas id="opp-board"></canvas>
+                <div id="opp-wait" class="opp-wait"></div>
+              </div>
+              <div class="side">
+                <div class="box">
+                  <div class="box-title">HOLD</div>
+                  <canvas id="opp-hold"></canvas>
+                </div>
+                <div class="box">
+                  <div class="box-title">NEXT</div>
+                  <canvas id="opp-next"></canvas>
+                </div>
+                <div class="stats" id="opp-stats"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div id="overlay" class="overlay hidden">
+          <div class="overlay-card">
+            <h2 id="overlay-title"></h2>
+            <p id="overlay-text"></p>
+            <div class="overlay-buttons">
+              <button id="btn-ready" class="primary big">準備OK</button>
+              <button id="btn-leave" class="ghost">退出</button>
+            </div>
+            <p id="overlay-status" class="msg"></p>
+          </div>
+        </div>
+        <div id="countdown" class="countdown hidden"></div>
+      </section>
+    </main>
+  </body>
+</html>
