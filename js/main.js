@@ -1,9 +1,9 @@
-import { Game, COLS, VISIBLE_ROWS, SHOWN_HIDDEN_ROWS } from './game.js?v=4';
-import { setupCanvas, drawBoard, drawPreview } from './render.js?v=4';
-import { Net, describeError, normalizeCode } from './net.js?v=4';
+import { Game, COLS, VISIBLE_ROWS, SHOWN_HIDDEN_ROWS } from './game.js?v=5';
+import { setupCanvas, drawBoard, drawPreview } from './render.js?v=5';
+import { Net, describeError, normalizeCode } from './net.js?v=5';
 
 // 更新したときは、ここと index.html・各 import の ?v= の数字をそろえて1つ増やす
-const VERSION = 4;
+const VERSION = 5;
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 const LOCAL = params.has('local');
@@ -363,17 +363,17 @@ function showAction({ lines, tspin, b2b, combo, perfect, attack }) {
 
 // ---- キー入力 ----
 const KEYMAP = {
-  Space: 'hard',
-  KeyA: 'left',
-  KeyD: 'right',
+  KeyW: 'hard',
+  KeyJ: 'left',
+  KeyL: 'right',
   KeyS: 'soft',
-  KeyJ: 'ccw',
-  KeyL: 'cw',
+  KeyA: 'ccw',
+  KeyD: 'cw',
   ShiftLeft: 'hold',
   ShiftRight: 'hold',
 };
 // e.code が取れない環境向けに、文字 (e.key) でも判定する
-const KEYMAP_BY_CHAR = { ' ': 'hard', a: 'left', d: 'right', s: 'soft', j: 'ccw', l: 'cw', shift: 'hold' };
+const KEYMAP_BY_CHAR = { w: 'hard', j: 'left', l: 'right', s: 'soft', a: 'ccw', d: 'cw', shift: 'hold' };
 
 function keyAction(e) {
   return KEYMAP[e.code] || KEYMAP_BY_CHAR[String(e.key || '').toLowerCase()];
@@ -419,6 +419,19 @@ const input = {
 };
 
 window.addEventListener('keydown', (e) => {
+  // スペースキーで「準備OK」「もう一度」を押す
+  if (e.code === 'Space' || e.key === ' ') {
+    const btn = $('btn-ready');
+    if (!$('overlay').classList.contains('hidden') && !btn.classList.contains('hidden')) {
+      e.preventDefault();
+      if (!e.repeat && !btn.disabled) {
+        document.activeElement?.blur?.();
+        btn.click();
+      }
+      return;
+    }
+    if (phase === 'playing' || phase === 'countdown') e.preventDefault(); // 画面がスクロールしないように
+  }
   const action = keyAction(e);
   if (!action) return;
   if (phase !== 'playing' && phase !== 'countdown') return;
