@@ -107,8 +107,10 @@ function assert(c, msg) {
     }
     await a.waitForSelector('#countdown:not(.hidden)');
     await b.waitForSelector('#countdown:not(.hidden)');
+    const t = Date.now();
     await a.waitForFunction(() => document.getElementById('countdown').textContent === 'GO!', null, { timeout: 5000 });
     await b.waitForFunction(() => document.getElementById('countdown').textContent === 'GO!', null, { timeout: 5000 });
+    return Date.now() - t;
   }
 
   // ---- 実際の PeerJS での対戦 ----
@@ -122,10 +124,12 @@ function assert(c, msg) {
   const { a, b } = pair;
 
   await check('2人がスペースキーで準備OKすると同時にスタートし、同じ順番でブロックが出る', async () => {
-    await startMatch(a, b, { space: true });
+    const ms = await startMatch(a, b, { space: true });
     const qa = await game(a, () => window.__debug.game.queue.join(''));
     const qb = await game(b, () => window.__debug.game.queue.join(''));
     assert(qa === qb, 'ブロックの順番が違う');
+    assert(ms < 2500, `準備OKから開始まで ${ms}ms`);
+    return `準備OK から開始まで ${ms}ms`;
   });
 
   await check('相手の盤面が表示される', async () => {

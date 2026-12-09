@@ -1,6 +1,6 @@
-import { Game, COLS, VISIBLE_ROWS, SHOWN_HIDDEN_ROWS } from './game.js?v=9';
-import { setupCanvas, drawBoard, drawPreview } from './render.js?v=9';
-import { Net, describeError, normalizeCode } from './net.js?v=9';
+import { Game, COLS, VISIBLE_ROWS, SHOWN_HIDDEN_ROWS } from './game.js?v=10';
+import { setupCanvas, drawBoard, drawPreview } from './render.js?v=10';
+import { Net, describeError, normalizeCode } from './net.js?v=10';
 import {
   ALL_ACTIONS,
   SLOTS,
@@ -12,10 +12,10 @@ import {
   clearKey,
   gameCodeMap,
   keyLabel,
-} from './keys.js?v=9';
+} from './keys.js?v=10';
 
 // 更新したときは、ここと index.html・各 import の ?v= の数字をそろえて1つ増やす
-const VERSION = 9;
+const VERSION = 10;
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 const LOCAL = params.has('local');
@@ -25,7 +25,8 @@ const MY_CELL = 28;
 const OPP_CELL = 20;
 const DAS = 167; // 横移動の連続入力が始まるまで (ms)
 const ARR = 33; // 連続入力の間隔 (ms)
-const STATE_INTERVAL = 33; // 相手に盤面を送る間隔 (ms)
+const STATE_INTERVAL = 33;
+const COUNTDOWN_STEP = 500; // カウントダウン 3・2・1 の1つあたりの時間 (ms) // 相手に盤面を送る間隔 (ms)
 const EMPTY_ROWS = Array.from({ length: BOARD_ROWS }, () => '.'.repeat(COLS));
 
 // ---- キャンバス ----
@@ -319,7 +320,7 @@ function startCountdown(seed) {
   input.reset();
   hideOverlay();
   showScreen('game');
-  countdownEnd = performance.now() + 3000;
+  countdownEnd = performance.now() + COUNTDOWN_STEP * 3;
   $('countdown').classList.remove('hidden');
   $('my-action').classList.remove('show');
   updateOppWait();
@@ -701,7 +702,7 @@ function frame(now) {
       }, 500);
       input.setDir(input.held.has('left') ? -1 : input.held.has('right') ? 1 : 0);
     } else {
-      $('countdown').textContent = String(Math.ceil(remain / 1000));
+      $('countdown').textContent = String(Math.ceil(remain / COUNTDOWN_STEP));
     }
   }
 
