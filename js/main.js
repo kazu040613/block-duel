@@ -11,7 +11,7 @@ const MY_CELL = 28;
 const OPP_CELL = 20;
 const DAS = 167; // 横移動の連続入力が始まるまで (ms)
 const ARR = 33; // 連続入力の間隔 (ms)
-const STATE_INTERVAL = 50; // 相手に盤面を送る間隔 (ms)
+const STATE_INTERVAL = 33; // 相手に盤面を送る間隔 (ms)
 const EMPTY_ROWS = Array.from({ length: BOARD_ROWS }, () => '.'.repeat(COLS));
 
 // ---- キャンバス ----
@@ -38,6 +38,8 @@ let sentVersion = -1;
 let lastMatch = null;
 let wins = 0;
 let losses = 0;
+let rtt = null; // 通信の往復時間 (ms)
+let lastPing = 0;
 
 // ---- 画面切り替え ----
 function showScreen(name) {
@@ -73,7 +75,7 @@ $('btn-host').addEventListener('click', async () => {
   setMenuMessage('');
   solo = false;
   isHost = true;
-  setupNet();
+  ensureNet();
   setMenuButtons(true);
   try {
     const code = await net.host();
@@ -87,7 +89,7 @@ $('btn-host').addEventListener('click', async () => {
     showScreen('wait');
   } catch (err) {
     setMenuMessage(describeError(err));
-    resetNet();
+    freshNet();
   } finally {
     setMenuButtons(false);
   }
@@ -108,7 +110,7 @@ async function joinRoom() {
   $('menu-msg').classList.remove('error');
   solo = false;
   isHost = false;
-  setupNet();
+  ensureNet();
   setMenuButtons(true);
   try {
     await net.join(code);
@@ -116,7 +118,7 @@ async function joinRoom() {
   } catch (err) {
     $('menu-msg').classList.add('error');
     setMenuMessage(describeError(err));
-    resetNet();
+    freshNet();
   } finally {
     $('menu-msg').classList.add('error');
     setMenuButtons(false);
@@ -151,10 +153,8 @@ $('btn-cancel').addEventListener('click', backToMenu);
 $('btn-leave').addEventListener('click', backToMenu);
 
 function backToMenu() {
-  if (net) {
-    net.send({ t: 'bye' });
-    resetNet();
-  }
+  if (net?.open) net.send({ t: 'bye' });
+  freshNet();
   phase = 'menu';
   solo = false;
   game = null;
@@ -165,9 +165,11 @@ function backToMenu() {
 }
 
 // ---- 通信 ----
-function setupNet() {
+/** 新しい接続を用意し、仲介サーバーへの接続を裏で始めておく */
+function freshNet() {
   resetNet();
   net = new Net({ local: LOCAL });
+  net.prepare();
   net.on('open', onConnected);
   net.on('message', onMessage);
   net.on('close', onDisconnected);
@@ -179,6 +181,12 @@ function setupNet() {
 function resetNet() {
   if (net) net.close();
   net = null;
+  rtt = null;
+}
+
+/** 使える (まだ部屋を作っても参加してもいない) 接続を用意する */
+function ensureNet() {
+  if (!net || net.closed || net.role) freshNet();
 }
 
 function onConnected() {
@@ -232,6 +240,16 @@ function onMessage(msg) {
       break;
     case 'bye':
       onDisconnected();
+      break;
+    case 'ping':
+      net?.send({ t: 'pong', ts: msg.ts });
+      break;
+    case 'pong':
+      if (typeof msg.ts === 'number') {
+        const r = performance.now() - msg.ts;
+        rtt = rtt === null ? r : rtt * 0.7 + r * 0.3;
+        updatePing();
+      }
       break;
   }
 }
@@ -438,7 +456,7 @@ window.addEventListener('blur', () => input.reset());
 
 function leavePage() {
   if (net) {
-    net.send({ t: 'bye' });
+    if (net.open) net.send({ t: 'bye' });
     net.close();
   }
 }
@@ -481,6 +499,17 @@ function renderOpp() {
   $('opp-stats').innerHTML = s ? `ライン<br><b>${s.l | 0}</b><br>攻撃<br><b>${s.a | 0}</b>` : '';
 }
 
+function updatePing() {
+  const el = $('ping');
+  if (rtt === null || !net?.open) {
+    el.textContent = '';
+    return;
+  }
+  const ms = Math.round(rtt);
+  el.textContent = `通信 ${ms}ms`;
+  el.className = 'ping ' + (ms < 80 ? 'good' : ms < 200 ? 'ok' : 'bad');
+}
+
 function updateOppWait() {
   const el = $('opp-wait');
   if (phase === 'lobby') el.textContent = '相手の準備を\n待っています';
@@ -512,6 +541,11 @@ function frame(now) {
     game.update(dt);
   }
 
+  if (net && net.open && now - lastPing >= 2000) {
+    net.send({ t: 'ping', ts: now });
+    lastPing = now;
+  }
+
   if (net && net.open && game && game.version !== sentVersion && now - lastSent >= STATE_INTERVAL) {
     net.send({ t: 'state', ...game.snapshot() });
     sentVersion = game.version;
@@ -526,12 +560,17 @@ function frame(now) {
 }
 
 // ---- 起動 ----
-if (LOCAL) window.__debug = { get game() { return game; } }; // 動作確認用 (?local のときだけ)
+if (LOCAL || params.has('peerhost')) window.__debug = { get game() { return game; } }; // 動作確認用 (?local のときだけ)
 
 const roomParam = normalizeCode(params.get('room'));
-if (roomParam) {
-  $('join-code').value = roomParam;
-  history.replaceState(null, '', LOCAL ? '?local' : location.pathname);
-}
 showScreen('menu');
+freshNet();
 requestAnimationFrame(frame);
+if (roomParam) {
+  // 招待リンクから開いたときは、そのまま参加する
+  $('join-code').value = roomParam;
+  const q = new URLSearchParams(location.search);
+  q.delete('room');
+  history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : ''));
+  joinRoom();
+}

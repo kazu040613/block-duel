@@ -1,0 +1,14 @@
+{
+  "name": "block-duel",
+  "private": true,
+  "description": "2人対戦 落ち物パズル",
+  "scripts": {
+    "start": "python3 -m http.server 8000",
+    "test": "node --test tests/engine.test.mjs",
+    "test:e2e": "node tests/e2e.cjs"
+  },
+  "devDependencies": {
+    "peer": "^1.0.2",
+    "playwright": "^1.49.0"
+  }
+}

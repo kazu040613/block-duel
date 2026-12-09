@@ -1,5 +1,9 @@
 // 通信: PeerJS (WebRTC) で2台のブラウザを直接つなぐ。
 // URL に ?local を付けると、同じブラウザの別タブ同士で BroadcastChannel を使って通信する (動作確認用)。
+//
+// 速くするための工夫:
+// - ページを開いた時点で仲介サーバーにつないでおく (prepare)。ボタンを押したらすぐ部屋を作れる / 参加できる
+// - データは JSON で送る (PeerJS 既定の binary より変換が軽い)
 
 const PREFIX = 'blockduel-v1-';
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -14,6 +18,19 @@ export function normalizeCode(code) {
   return String(code || '')
     .toUpperCase()
     .replace(/[^A-Z0-9]/g, '');
+}
+
+/** テスト用: URL の ?peerhost=&peerport= で仲介サーバーを差し替える */
+function peerOptions() {
+  const q = new URLSearchParams(location.search);
+  const opts = { debug: 0 };
+  if (q.get('peerhost')) {
+    opts.host = q.get('peerhost');
+    opts.port = Number(q.get('peerport') || 9000);
+    opts.path = q.get('peerpath') || '/';
+    opts.secure = q.get('peersecure') === '1';
+  }
+  return opts;
 }
 
 function netError(type, message) {
@@ -32,6 +49,8 @@ export class Net {
     this.open = false;
     this.closed = false;
     this.code = null;
+    this.role = null; // 'host' | 'guest'
+    this.ready = null; // prepare() の Promise
   }
 
   on(event, fn) {
@@ -43,21 +62,40 @@ export class Net {
     this.handlers[event]?.(...args);
   }
 
+  /** 仲介サーバーへの接続を先に始めておく。何度呼んでもよい */
+  prepare() {
+    if (!this.ready) {
+      this.ready = this.local ? Promise.resolve((this.code = randomCode())) : this.openPeer(0);
+      this.ready.catch(() => {}); // 失敗は host() / join() のときに伝える
+    }
+    return this.ready;
+  }
+
   /** 部屋を作り、部屋コードを返す */
-  host() {
-    return this.local ? this.hostLocal() : this.hostPeer();
+  async host() {
+    this.role = 'host';
+    await this.prepare();
+    if (this.local) this.listenLocal();
+    return this.code;
   }
 
   /** 部屋コードで参加する */
-  join(code) {
+  async join(code) {
     code = normalizeCode(code);
+    this.role = 'guest';
+    await this.prepare();
+    if (code === this.code) throw netError('self');
     return this.local ? this.joinLocal(code) : this.joinPeer(code);
   }
 
   send(msg) {
     if (!this.open || this.closed) return;
-    if (this.local) this.channel.postMessage({ k: 'msg', msg });
-    else this.conn.send(msg);
+    try {
+      if (this.local) this.channel.postMessage({ k: 'msg', msg });
+      else this.conn.send(msg);
+    } catch {
+      /* 切断直後など。close イベントで処理する */
+    }
   }
 
   close() {
@@ -79,100 +117,107 @@ export class Net {
 
   // ---- PeerJS ----
 
-  requirePeer() {
-    if (typeof window.Peer !== 'function') {
-      throw netError('no-peerjs', '通信ライブラリを読み込めませんでした');
-    }
-  }
-
-  hostPeer() {
-    this.requirePeer();
+  openPeer(attempt) {
+    if (typeof window.Peer !== 'function') return Promise.reject(netError('no-peerjs'));
     return new Promise((resolve, reject) => {
-      const tryOpen = (attempt) => {
-        const code = randomCode();
-        const peer = new window.Peer(PREFIX + code, { debug: 0 });
-        let opened = false;
-        peer.on('open', () => {
-          opened = true;
-          this.peer = peer;
-          this.code = code;
-          resolve(code);
-        });
-        peer.on('connection', (conn) => {
-          if (this.conn) {
-            conn.on('open', () => {
-              conn.send({ t: 'full' });
-              setTimeout(() => conn.close(), 500);
-            });
-            return;
-          }
-          this.attach(conn);
-        });
-        peer.on('disconnected', () => {
-          // 仲介サーバーとの接続が切れても、相手との直接通信は続く。部屋の受付のために再接続する。
-          if (!this.closed && !peer.destroyed) peer.reconnect();
-        });
-        peer.on('error', (err) => {
-          if (!opened) {
-            peer.destroy();
-            if (err.type === 'unavailable-id' && attempt < 5) tryOpen(attempt + 1);
-            else reject(err);
-          } else if (err.type !== 'network' || !this.open) {
-            this.emit('error', err);
-          }
-        });
-      };
-      tryOpen(0);
+      const code = randomCode();
+      const peer = new window.Peer(PREFIX + code, peerOptions());
+      let opened = false;
+      peer.on('open', () => {
+        opened = true;
+        if (this.closed) {
+          peer.destroy();
+          return;
+        }
+        this.peer = peer;
+        this.code = code;
+        resolve(code);
+      });
+      peer.on('connection', (conn) => {
+        if (this.role !== 'host' || this.conn) {
+          // 部屋を作っていない、またはすでに2人そろっている
+          conn.on('open', () => {
+            conn.send({ t: 'full' });
+            setTimeout(() => conn.close(), 500);
+          });
+          return;
+        }
+        this.attach(conn);
+      });
+      peer.on('disconnected', () => {
+        // 仲介サーバーとの接続が切れても、相手との直接通信は続く。次の受付のために再接続する。
+        if (!this.closed && !peer.destroyed) peer.reconnect();
+      });
+      peer.on('error', (err) => {
+        if (!opened) {
+          peer.destroy();
+          if (err.type === 'unavailable-id' && attempt < 5) this.openPeer(attempt + 1).then(resolve, reject);
+          else reject(err);
+          return;
+        }
+        if (err.type === 'peer-unavailable' && this.joinReject) {
+          this.joinReject(err);
+          return;
+        }
+        if (err.type !== 'network' || !this.open) this.emit('error', err);
+      });
     });
   }
 
   joinPeer(code) {
-    this.requirePeer();
     return new Promise((resolve, reject) => {
       let settled = false;
-      const fail = (err) => {
-        if (settled) {
-          this.emit('error', err);
-          return;
-        }
+      const done = (err) => {
+        if (settled) return;
         settled = true;
-        this.close();
-        reject(err);
+        this.joinReject = null;
+        clearTimeout(timer);
+        if (err) {
+          this.conn?.close();
+          this.conn = null;
+          reject(err);
+        } else resolve();
       };
-      const peer = new window.Peer({ debug: 0 });
-      this.peer = peer;
-      peer.on('open', () => {
-        const conn = peer.connect(PREFIX + code, { reliable: true });
-        this.attach(conn, () => {
-          if (!settled) {
-            settled = true;
-            resolve();
-          }
-        });
-      });
-      peer.on('error', fail);
-      setTimeout(() => {
-        if (!settled) fail(netError('timeout'));
-      }, 15000);
+      this.joinReject = done;
+      const timer = setTimeout(() => done(netError('timeout')), 15000);
+      const conn = this.peer.connect(PREFIX + code, { reliable: true, serialization: 'json' });
+      this.attach(conn, () => done());
     });
   }
 
+  /**
+   * 部屋を作った側は、受け入れた相手に 'welcome' を送る。
+   * 参加する側は 'welcome' が届いた時点で接続完了とする (満員なら 'full' が届く)。
+   */
   attach(conn, onOpen) {
     this.conn = conn;
-    conn.on('open', () => {
+    const guest = this.role === 'guest';
+    const markOpen = () => {
+      if (this.open) return;
       this.open = true;
       onOpen?.();
       this.emit('open');
+    };
+    conn.on('open', () => {
+      if (!guest) {
+        conn.send({ t: 'welcome' });
+        markOpen();
+      }
     });
     conn.on('data', (data) => {
-      if (data && data.t === 'full') {
-        this.emit('error', netError('full'));
-        this.close();
+      if (data && data.t === 'welcome') {
+        if (guest) markOpen();
         return;
       }
-      this.emit('message', data);
+      if (data && data.t === 'full') {
+        if (this.joinReject) this.joinReject(netError('full'));
+        else this.emit('error', netError('full'));
+        return;
+      }
+      if (this.open) this.emit('message', data);
     });
     conn.on('close', () => {
+      if (!this.open && this.conn === conn) this.conn = null; // つながる前に失敗した: 次の参加を受け付ける
       if (this.open && !this.closed) {
         this.open = false;
         this.emit('close');
@@ -183,10 +228,8 @@ export class Net {
 
   // ---- 同じブラウザ内のテスト用 ----
 
-  hostLocal() {
-    const code = randomCode();
-    this.code = code;
-    this.channel = new BroadcastChannel(PREFIX + code);
+  listenLocal() {
+    this.channel = new BroadcastChannel(PREFIX + this.code);
     this.channel.onmessage = (e) => {
       const d = e.data;
       if (d.k === 'join') {
@@ -199,7 +242,6 @@ export class Net {
         this.emit('open');
       } else this.handleLocal(d);
     };
-    return Promise.resolve(code);
   }
 
   joinLocal(code) {
@@ -245,10 +287,12 @@ export function describeError(err) {
       return '部屋が見つかりません。部屋コードを確認してください。';
     case 'full':
       return 'この部屋はすでに2人そろっています。';
+    case 'self':
+      return '自分の部屋には参加できません。';
     case 'timeout':
       return '接続がタイムアウトしました。もう一度試してください。';
     case 'no-peerjs':
-      return '通信ライブラリを読み込めませんでした。インターネット接続を確認してください。';
+      return '通信ライブラリを読み込めませんでした。ページを再読み込みしてください。';
     case 'browser-incompatible':
       return 'このブラウザは対戦機能に対応していません。Chrome / Edge / Firefox / Safari の最新版を使ってください。';
     case 'network':
