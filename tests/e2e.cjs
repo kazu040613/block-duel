@@ -23,9 +23,23 @@ function startStatic() {
   return new Promise((r) => server.listen(0, '127.0.0.1', () => r(server)));
 }
 
+/** 仲介サーバー。テストのために止めたり、また動かしたりできる */
 function startPeerServer(port) {
   return new Promise((r) => {
-    const s = PeerServer({ port, host: '127.0.0.1', path: '/' }, () => r(s));
+    PeerServer({ port, host: '127.0.0.1', path: '/' }, (server) => {
+      const sockets = new Set();
+      server.on('connection', (sock) => {
+        sockets.add(sock);
+        sock.on('close', () => sockets.delete(sock));
+      });
+      r({
+        stop: () =>
+          new Promise((done) => {
+            server.close(() => done());
+            for (const sock of sockets) sock.destroy();
+          }),
+      });
+    });
   });
 }
 
@@ -48,7 +62,7 @@ function assert(c, msg) {
 (async () => {
   const web = await startStatic();
   const peerPort = 9000 + Math.floor(Math.random() * 500);
-  const peer = await startPeerServer(peerPort);
+  let peer = await startPeerServer(peerPort);
   const BASE = `http://127.0.0.1:${web.address().port}/`;
   const Q = `?peerhost=127.0.0.1&peerport=${peerPort}`;
   const browser = await chromium.launch();
@@ -185,6 +199,90 @@ function assert(c, msg) {
   });
   await b.context().close();
 
+  // ---- 接続の安定性 (タイムアウト対策) ----
+  await check('仲介サーバーとの接続が切れていても、自動でつなぎ直して参加できる', async () => {
+    const h = await open('H1');
+    const g = await open('G1');
+    await h.click('#btn-host');
+    const code = await h.textContent('#room-code');
+    // スリープやバックグラウンドで、2人とも仲介サーバーとの接続が切れた状態にする
+    await game(h, () => window.__debug.net.peer.disconnect());
+    await game(g, () => window.__debug.net.peer.disconnect());
+    await h.waitForFunction(() => document.getElementById('wait-msg').textContent.includes('つなぎ直して'), null, { timeout: 2000 }).catch(() => {});
+    await h.waitForFunction(() => window.__debug.net.peer.open, null, { timeout: 8000 });
+    assert((await h.textContent('#wait-msg')).includes('待っています'), '部屋側の表示が戻らない');
+    assert((await h.textContent('#room-code')) === code, '部屋コードが変わってしまった');
+    await game(g, () => window.__debug.net.peer.disconnect());
+    const t = Date.now();
+    await g.fill('#join-code', code);
+    await g.click('#btn-join');
+    await g.waitForSelector('#btn-ready:visible', { timeout: 15000 });
+    await h.waitForSelector('#btn-ready:visible', { timeout: 5000 });
+    const ms = Date.now() - t;
+    await h.context().close();
+    await g.context().close();
+    return `つなぎ直してから ${ms}ms で接続`;
+  });
+
+  await check('仲介サーバーが一時的に止まっても、復旧したら自動でつなぎ直して参加できる', async () => {
+    const h = await open('H4');
+    const g = await open('G4');
+    await h.click('#btn-host');
+    const code = await h.textContent('#room-code');
+    await peer.stop(); // スリープや回線の瞬断で、しばらくサーバーに届かない状態
+    await h.waitForFunction(() => document.getElementById('wait-msg').textContent.includes('つなぎ直して'), null, { timeout: 5000 });
+    await h.waitForTimeout(4000);
+    peer = await startPeerServer(peerPort);
+    await h.waitForFunction(() => window.__debug.net.peer.open, null, { timeout: 10000 });
+    await h.waitForFunction(() => document.getElementById('wait-msg').textContent.includes('待っています'), null, { timeout: 2000 });
+    await g.fill('#join-code', code);
+    await g.click('#btn-join');
+    await g.waitForSelector('#btn-ready:visible', { timeout: 20000 });
+    await h.waitForSelector('#btn-ready:visible', { timeout: 5000 });
+    await h.context().close();
+    await g.context().close();
+  });
+
+  await check('途中で失敗した参加があっても、次の人は参加できる (満員あつかいにならない)', async () => {
+    const h = await open('H2');
+    await h.click('#btn-host');
+    const code = await h.textContent('#room-code');
+    // 参加しかけてすぐ閉じた人
+    const c = await open('C2');
+    await c.fill('#join-code', code);
+    await c.click('#btn-join');
+    await c.context().close();
+    await h.waitForTimeout(300);
+    const g = await open('G2');
+    await g.fill('#join-code', code);
+    await g.click('#btn-join');
+    await g.waitForSelector('#btn-ready:visible', { timeout: 15000 });
+    const hostLobby = await h.waitForSelector('#btn-ready:visible', { timeout: 5000 }).then(() => true, () => false);
+    assert(hostLobby, '部屋側が対戦画面にならない');
+    await h.context().close();
+    await g.context().close();
+  });
+
+  await check('参加中の途中経過が表示される', async () => {
+    const h = await open('H3');
+    await h.click('#btn-host');
+    const code = await h.textContent('#room-code');
+    const g = await open('G3');
+    const seen = [];
+    await g.exposeFunction('__seen', (t) => seen.push(t));
+    await g.evaluate(() => {
+      const el = document.getElementById('menu-msg');
+      new MutationObserver(() => window.__seen(el.textContent)).observe(el, { childList: true, characterData: true, subtree: true });
+    });
+    await g.fill('#join-code', code);
+    await g.click('#btn-join');
+    await g.waitForSelector('#btn-ready:visible', { timeout: 15000 });
+    await h.context().close();
+    await g.context().close();
+    assert(seen.some((t) => t.includes('相手を探しています')), `表示: ${seen.join(' → ')}`);
+    return seen.filter(Boolean).join(' → ');
+  });
+
   await check('招待リンクを開くと自動で参加する', async () => {
     const h = await open('H');
     await h.click('#btn-host');
@@ -216,7 +314,7 @@ function assert(c, msg) {
     // メニューに戻ると部屋は閉じられ、新しいコードになる
     await p.fill('#join-code', code);
     await p.click('#btn-join');
-    await p.waitForFunction(() => document.getElementById('menu-msg').textContent !== '接続しています…', null, { timeout: 8000 });
+    await p.waitForFunction(() => document.getElementById('menu-msg').classList.contains('error') && document.getElementById('menu-msg').textContent, null, { timeout: 15000 });
     const msg = await p.textContent('#menu-msg');
     assert(/見つかりません|自分の部屋/.test(msg), msg);
     await p.context().close();
@@ -343,13 +441,14 @@ function assert(c, msg) {
     await p.context().close();
   });
 
-  const real = errors.filter((e) => !/Failed to load resource/.test(e));
+  // サーバーを止めたテスト中の接続失敗のログは除く
+  const real = errors.filter((e) => !/Failed to load resource|ERR_CONNECTION_REFUSED/.test(e));
   await check('ブラウザのエラーが出ていない', async () => {
     assert(real.length === 0, real.join(' | '));
   });
 
   await browser.close();
-  peer.close?.();
+  await peer.stop();
   web.close();
   const failed = results.filter((r) => !r.ok).length;
   console.log(`\n${results.length - failed}/${results.length} 合格`);

@@ -1,6 +1,6 @@
-import { Game, COLS, VISIBLE_ROWS, SHOWN_HIDDEN_ROWS } from './game.js?v=8';
-import { setupCanvas, drawBoard, drawPreview } from './render.js?v=8';
-import { Net, describeError, normalizeCode } from './net.js?v=8';
+import { Game, COLS, VISIBLE_ROWS, SHOWN_HIDDEN_ROWS } from './game.js?v=9';
+import { setupCanvas, drawBoard, drawPreview } from './render.js?v=9';
+import { Net, describeError, normalizeCode } from './net.js?v=9';
 import {
   ALL_ACTIONS,
   SLOTS,
@@ -12,10 +12,10 @@ import {
   clearKey,
   gameCodeMap,
   keyLabel,
-} from './keys.js?v=8';
+} from './keys.js?v=9';
 
 // 更新したときは、ここと index.html・各 import の ?v= の数字をそろえて1つ増やす
-const VERSION = 8;
+const VERSION = 9;
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 const LOCAL = params.has('local');
@@ -94,6 +94,7 @@ $('btn-host').addEventListener('click', async () => {
   try {
     const code = await net.host();
     phase = 'wait';
+    $('wait-msg').textContent = '相手の参加を待っています…';
     $('room-code').textContent = code;
     const url = new URL(location.href);
     url.search = '';
@@ -187,6 +188,16 @@ function freshNet() {
   net.on('open', onConnected);
   net.on('message', onMessage);
   net.on('close', onDisconnected);
+  // 参加の途中経過 (相手を探しています… など)
+  net.on('status', (text) => {
+    if (phase !== 'menu') return;
+    $('menu-msg').classList.remove('error');
+    setMenuMessage(text);
+  });
+  // 部屋を作った側: 仲介サーバーとの接続状態
+  net.on('broker', (ok) => {
+    $('wait-msg').textContent = ok ? '相手の参加を待っています…' : 'サーバーにつなぎ直しています…';
+  });
   net.on('error', (err) => {
     if (phase === 'menu' || phase === 'wait') setMenuMessage(describeError(err));
   });
@@ -718,7 +729,7 @@ function frame(now) {
 }
 
 // ---- 起動 ----
-if (LOCAL || params.has('peerhost')) window.__debug = { get game() { return game; } }; // 動作確認用 (?local のときだけ)
+if (LOCAL || params.has('peerhost')) window.__debug = { get game() { return game; }, get net() { return net; } }; // 動作確認用 (?local のときだけ)
 
 const roomParam = normalizeCode(params.get('room'));
 $('version').textContent = `v${VERSION}`;
